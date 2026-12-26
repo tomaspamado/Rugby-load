@@ -1,0 +1,17 @@
+{
+ "name": "Lobos OS",
+ "short_name": "Lobos OS",
+ "start_url": "./index.html#today",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#0e1418",
+ "theme_color": "#0e1418",
+ "icons": [
+  {
+   "src": "icon.svg",
+   "sizes": "any",
+   "type": "image/svg+xml",
+   "purpose": "any"
+  }
+ ]
+}
