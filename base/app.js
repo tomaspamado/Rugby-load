@@ -1,5 +1,5 @@
 /* ============ storage ============ */
-const KEY='base1', SEEDV=2;
+const KEY='base1', SEEDV=3;
 const $=s=>document.querySelector(s);
 let S=load();
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||null}catch(e){return null}}
@@ -17,7 +17,9 @@ async function boot(){
       S.lifts=Object.assign({},d.lifts,keep);
       if(!S.injuries.length) S.injuries=d.injuries;
       ['bevel','bevelPrior','gps','pos','matches','isak','teamDays'].forEach(k=>S[k]=d[k]);
-      S.plan=d.program; if(!S.prog) S.prog=Object.assign({missed:{}},d.prog); S.cur=null;
+      if((S.seedV||0)<2){S.plan=d.program; if(!S.prog) S.prog=Object.assign({missed:{}},d.prog); S.cur=null;}
+      if(d.zepp) Object.entries(d.zepp).forEach(([dt,v])=>{const h=S.health[dt]=S.health[dt]||{};Object.entries(v).forEach(([k,x])=>{if(h[k]==null)h[k]=x});h.src=h.src||'zepp'});
+      if(!S.profile.restHR||S.profile.restHR===50) S.profile.restHR=d.profile.restHR;
       S.seedV=SEEDV; save();
     }catch(e){}
   }
@@ -64,8 +66,8 @@ function dayRaw(d){
 }
 function handover(){
   const ds=S.sessions.map(s=>s.date).concat(Object.keys(S.health)).sort();
-  const lb=Object.keys(S.bevel).sort().pop(), after=lb?addD(lb,1):'9999-12-31';
-  return ds[0]&&ds[0]<after?ds[0]:after;
+  const lb=Object.keys(S.bevel).sort().pop();
+  return lb?addD(lb,1):(ds[0]||'9999-12-31');
 }
 const memo={};
 function L7(kind,d){
@@ -112,8 +114,8 @@ function dayPlan(d){
   if(team==='rest') it.push({t:'Rest day',s:'Walk, stretch, eat well',k:'rest'});
   if(md>2&&since>1&&team!=='rest'){
     it.push({t:'Start lifting',s:planToday(d),k:'gym'});
-    it.push(foot?{t:'Bike or elliptical',s:'Running swapped out while the foot settles',k:'cardio'}:{t:'Conditioning',s:'As your S&C plan says',k:'cardio'});
   }
+  try{const Z=zonePlan(d);if(Z.top&&md>1&&since>1) it.push({t:Z.top.t,s:Z.top.s,k:'cardio'})}catch(e){}
   return {it,md,nm,rd,foot};
 }
 function planToday(d){
@@ -203,6 +205,7 @@ function vToday(d){
     tile('Protein',r0(pr),'of '+S.profile.proteinG+' g',r0(Math.max(0,S.profile.proteinG-pr))+' g to go','food')+
     tile('Cardio load',lc.v!=null?r0(lc.v):'–','',lc.st,'load',lc.cls)+
     tile('Muscle load',lm.v!=null?r0(lm.v):'–','',lm.st,'load',lm.cls)+'</div>';
+  s+=zonesCard(d,true);
   // patterns
   s+=patternsCard(d);
   // world cup
@@ -302,6 +305,7 @@ function vLoad(d){
       '<div class="row" style="margin:12px 0 4px;gap:14px;align-items:flex-end"><span class="dot" style="font-size:56px">'+(st.v!=null?r0(st.v):'--')+'</span><span class="small" style="padding-bottom:6px">'+(st.lo!=null?'optimal '+r0(st.lo)+'–'+r0(st.hi)+'<br>fitness '+r0(st.f):'')+'</span></div>'+
       bandChart(k,d)+'<div class="small faint" style="margin-top:6px">'+how+(S.bevel[addD(d,-1)]||handover()>d?' · history from Bevel':'')+'</div></div>';
   });
+  s+=betterCard(d)+zonesCard(d);
   // GPS
   const g=S.gps.slice(-1)[0];
   if(g){
@@ -416,10 +420,10 @@ const ACT={
   qRow:()=>{const box=$('#qrows');const d=document.createElement('div');d.className='f4';d.style.marginBottom='8px';d.innerHTML='<select class="ql">'+Object.entries(S.lifts).map(([k,l])=>'<option value="'+k+'">'+esc(l.name)+'</option>').join('')+'</select><input class="qw" inputmode="decimal" placeholder="kg"><input class="qr" inputmode="numeric" placeholder="reps"><input class="qp" inputmode="numeric" placeholder="RPE">';box.appendChild(d)},
   qSave:()=>{const sets=[...document.querySelectorAll('#qrows .f4')].map(r=>({lift:r.querySelector('.ql').value,w:parseFloat(r.querySelector('.qw').value.replace(',','.')),reps:parseInt(r.querySelector('.qr').value),rpe:parseFloat(r.querySelector('.qp').value)||null})).filter(x=>x.w>=0&&x.reps>0);
     if(!sets.length){toast('Add at least one set');return} S.sessions.push({id:uid(),date:val($('#sheetBody'),'qd'),kind:'gym',title:val($('#sheetBody'),'qn')||'Gym',sets});updMax(sets);save();closeSheet();render();toast('Saved')},
-  openCardio:()=>openSheet('<h1 style="font-size:24px;margin-top:0">Log cardio</h1><div class="chips" id="ctype" style="margin-bottom:14px">'+['Bike','Run','Elliptical','SkiErg','Row','Rugby','Swim'].map((t,i)=>'<button class="chip '+(i?'':'on')+'" data-act="ctype" data-arg="'+t+'">'+t+'</button>').join('')+'</div><div class="f2"><div class="field"><label>Date</label><input type="date" id="cd" value="'+today()+'"></div><div class="field"><label>Minutes</label><input id="cm" inputmode="numeric" placeholder="60"></div><div class="field"><label>Average HR</label><input id="ch" inputmode="numeric" placeholder="142"></div><div class="field"><label>Or effort 1–10</label><input id="cr" inputmode="numeric" placeholder="7"></div></div><div class="small faint" style="margin-bottom:14px">Use average HR when you have it. Effort is a fallback for sessions without the watch.</div><button class="pill w" data-act="cSave">Save</button>'),
+  openCardio:()=>openSheet('<h1 style="font-size:24px;margin-top:0">Log cardio</h1><div class="chips" id="ctype" style="margin-bottom:14px">'+['Bike','Run','Elliptical','SkiErg','Row','Rugby','Swim'].map((t,i)=>'<button class="chip '+(i?'':'on')+'" data-act="ctype" data-arg="'+t+'">'+t+'</button>').join('')+'</div><div class="f2"><div class="field"><label>Date</label><input type="date" id="cd" value="'+today()+'"></div><div class="field"><label>Minutes</label><input id="cm" inputmode="numeric" placeholder="60"></div><div class="field"><label>Average HR</label><input id="ch" inputmode="numeric" placeholder="142"></div><div class="field"><label>Or effort 1–10</label><input id="cr" inputmode="numeric" placeholder="7"></div></div><div class="label" style="margin:2px 0 6px">Time in zones from Zepp (min, optional)</div><div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:10px">'+ZN.map((z,i)=>'<input id="cz'+i+'" style="padding:12px 4px;text-align:center" inputmode="numeric" placeholder="'+z+'" aria-label="'+z+' minutes">').join('')+'</div><div class="small faint" style="margin-bottom:14px">Zone minutes give exact numbers. Otherwise Base estimates from average HR or effort.</div><button class="pill w" data-act="cSave">Save</button>'),
   ctype:(t,el)=>{document.querySelectorAll('#ctype .chip').forEach(c=>c.classList.toggle('on',c===el))},
-  cSave:()=>{const r=$('#sheetBody');const min=+val(r,'cm'),hr=+val(r,'ch')||null,rpe=+val(r,'cr')||null;if(!min||(!hr&&!rpe)){toast('Add minutes and HR or effort');return}
-    const t=(document.querySelector('#ctype .chip.on')||{}).textContent||'Cardio';S.sessions.push({id:uid(),date:val(r,'cd'),kind:'cardio',title:t,min,avgHR:hr,rpe});save();closeSheet();render();toast(t+' saved · '+r0(trimp(min,hr,rpe))+' load')},
+  cSave:()=>{const r=$('#sheetBody');const zz=[0,1,2,3,4].map(i=>+val(r,'cz'+i)||0),zs=zz.reduce((a,b)=>a+b,0);let min=+val(r,'cm')||zs,hr=+val(r,'ch')||null,rpe=+val(r,'cr')||null;if(!min||(!hr&&!rpe&&!zs)){toast('Add minutes and HR, effort or zones');return}if(!hr&&!rpe&&zs){hr=Math.round(zz.reduce((a,v,i)=>a+v*(zoneBounds()[i]+9),0)/zs)}
+    const t=(document.querySelector('#ctype .chip.on')||{}).textContent||'Cardio';S.sessions.push({id:uid(),date:val(r,'cd'),kind:'cardio',title:t,min,avgHR:hr,rpe,z:zs?zz:null});save();closeSheet();render();toast(t+' saved · '+r0(trimp(min,hr,rpe))+' load')},
   openRugby:()=>ACT.openCardio(),
   delSess:id=>{S.sessions=S.sessions.filter(s=>s.id!==id);save();render()},
   routine:k=>{const d=today();S.routines[d]=S.routines[d]||{};S.routines[d][k]=(S.routines[d][k]||0)+1;save();render();toast('Nice. Logged.')},
