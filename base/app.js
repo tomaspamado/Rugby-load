@@ -1,5 +1,5 @@
 /* ============ storage ============ */
-const KEY='base1', SEEDV=3;
+const KEY='base1', SEEDV=4;
 const $=s=>document.querySelector(s);
 let S=load();
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||null}catch(e){return null}}
@@ -20,10 +20,12 @@ async function boot(){
       if((S.seedV||0)<2){S.plan=d.program; if(!S.prog) S.prog=Object.assign({missed:{}},d.prog); S.cur=null;}
       if(d.zepp) Object.entries(d.zepp).forEach(([dt,v])=>{const h=S.health[dt]=S.health[dt]||{};Object.entries(v).forEach(([k,x])=>{if(h[k]==null)h[k]=x});h.src=h.src||'zepp'});
       if(!S.profile.restHR||S.profile.restHR===50) S.profile.restHR=d.profile.restHR;
+      S.tests=S.tests||{}; if(d.tests) Object.entries(d.tests).forEach(([k,v])=>{if(!S.tests[k])S.tests[k]=v}); S.matchLog=S.matchLog||[];
       S.seedV=SEEDV; save();
     }catch(e){}
   }
   S.profile=Object.assign({bw:80,maxHR:195,restHR:50,proteinG:160,kcal:3000,sleepNeed:480,wake:'06:00'},S.profile);
+  S.tests=S.tests||{};S.matchLog=S.matchLog||[];if(S.testT&&typeof TESTS!=='undefined')TESTS.forEach(t=>{if(S.testT[t.id])t.t=S.testT[t.id]});
   render(); maybeMorning();
 }
 
@@ -109,6 +111,7 @@ function dayPlan(d){
   const it=[];
   if(md===0) it.push({t:'Match day',s:nm.opp,k:'match'});
   else if(since===1) it.push({t:'Recovery',s:'Bike 20 min easy, mobility, sleep early',k:'rec'});
+  if(since>=1&&since<=3&&lm&&!(S.matchLog||[]).some(x=>x.date===lm.date)) it.push({t:'Log the match',s:'Minutes, 3 that worked, 3 to fix, coach notes',k:'matchlog'});
   else if(md===1) it.push({t:'Captain\u2019s run',s:'Short and sharp. No gym.',k:'light'});
   if(team==='lus') it.push({t:'Team training',s:'Lusitanos',k:'team'});
   if(team==='rest') it.push({t:'Rest day',s:'Walk, stretch, eat well',k:'rest'});
@@ -188,7 +191,7 @@ function vToday(d){
     [1,2,3,4,5,6,7,8,9,10].map(n=>'<button data-act="feel" data-arg="'+n+'" class="'+(feel===n?'on':'')+'">'+n+'</button>').join('')+'</div>'+
     (feel?'<div class="small" style="margin-top:10px">Saved. Tap another number to change it.</div>':'')+'</div>';
   P.it.forEach(x=>{
-    const act=x.k==='gym'?'openGym':x.k==='cardio'?'openCardio':x.k==='match'||x.k==='team'?'openRugby':'';
+    const act=x.k==='matchlog'?'matchNew':x.k==='gym'?'openGym':x.k==='cardio'?'openCardio':x.k==='match'||x.k==='team'?'openRugby':'';
     s+='<button class="item" '+(act?'data-act="'+act+'"':'')+'><div><div class="t">'+esc(x.t)+'</div><div class="s">'+esc(x.s)+'</div></div>'+
       (x.k==='gym'?'<span class="play"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"/></svg></span>':'<span class="go">›</span>')+'</button>';
   });
@@ -272,6 +275,7 @@ function vTrain(d){
   // recent
   const rec=S.sessions.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,6);
   s+='<div class="sect label">Recent sessions</div>'+(rec.length?'<div class="card list">'+rec.map(x=>{const l=sessLoads(x);return '<div><span>'+esc(x.title)+' <span class="small">· '+niceD(x.date)+'</span></span><span class="small">'+(l.m?r0(l.m)+' muscle':'')+(l.m&&l.c?' · ':'')+(l.c?r0(l.c)+' cardio':'')+' <button class="small faint" data-act="delSess" data-arg="'+x.id+'" aria-label="Delete">✕</button></span></div>'}).join('')+'</div>':'<div class="card small">Nothing logged yet. Your first session starts your own load history.</div>');
+  s+=matchSection(d)+scorecardCard(d);
   return s;
 }
 function trainHead(d){const P=dayPlan(d);if(P.md===0)return 'Match today.';if(P.md===1)return 'Light today. Match tomorrow.';const rd=P.rd;return rd!=null&&rd<55?'Lift, but lighter.':'Time to lift.'}
@@ -320,6 +324,7 @@ function vLoad(d){
     s+='<div class="sect label">You vs your position · week '+P.week+'</div><div class="card"><div class="f4 small" style="margin-bottom:6px"><span></span><span>You</span><span>Other 9s</span><span>Backs</span></div>'+
       [['Distance','rd'],['Fast running','hsr'],['Accels','acc'],['Top speed','sp']].map(([l,k])=>{const y=me[k],n=av(nines,k),b=av(backs,k);return '<div class="f4" style="padding:9px 0;border-top:1px solid var(--line);font-size:14px"><span class="small">'+l+'</span><span style="font-weight:'+(y>=n?500:300)+'">'+(k==='sp'?r1(y):r0(y))+'</span><span class="small">'+(k==='sp'?r1(n):r0(n))+'</span><span class="small">'+(k==='sp'?r1(b):r0(b))+'</span></div>'}).join('')+'</div>';
   }
+  s+=gpsTargetsCard();
   // matches
   const up=S.matches.filter(x=>x.date>=d).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,5);
   s+='<div class="sect label">Matches</div><div class="card list">'+up.map(x=>'<div><span>'+esc(x.opp.split('(')[0])+'<div class="small">'+esc((x.opp.match(/\((.*)\)/)||[])[1]||'')+'</div></span><span class="small" style="white-space:nowrap">'+niceD(x.date).slice(5)+' · '+diffD(d,x.date)+'d</span></div>').join('')+'</div>';
@@ -364,6 +369,7 @@ function vFood(d){
   s+='<button class="pill w" data-act="foodAdd">+ Add</button>';
   s+='<div class="sect label">Repeats</div>'+S.repeats.map((r,i)=>'<button class="item" data-act="foodRepeat" data-arg="'+i+'"><span style="font-size:20px;color:var(--faint)">+</span><div><div class="t">'+esc(r.name)+'</div><div class="s">'+r.p+' g protein · '+r.kcal+' kcal</div></div></button>').join('');
   s+='<div class="card" style="margin-top:14px"><div class="grid4">'+[['Calories',T.kcal,'of '+P.kcal],['Carbs',T.c+' g',''],['Fat',T.f+' g',''],['Protein',T.p+' g','']].map(([l,v,u])=>'<div><div class="small">'+l+'</div><div class="num" style="font-size:20px">'+v+'</div><div class="small faint">'+u+'</div></div>').join('')+'</div></div>';
+  s+=carbCard(d);
   const wk=[];const lab=[];for(let i=6;i>=0;i--){const x=addD(d,-i);wk.push(foodTotals(x).p);lab.push(DOW[new Date(x+'T12:00').getDay()][0])}
   const logged=wk.filter(v=>v>0);
   s+='<div class="card"><div class="between"><span class="label">Protein, seven days</span><span class="small">'+(logged.length?r0(logged.reduce((a,b)=>a+b,0)/logged.length)+' g on days you logged':'')+'</span></div><div style="margin-top:12px">'+bars(wk,{h:70,labels:lab,goal:P.proteinG,max:P.proteinG*1.3})+'</div></div>';
