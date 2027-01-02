@@ -194,7 +194,7 @@ function vToday(d){
   const hh=S.health[d]; const rows=[];for(let i=13;i>=0;i--)rows.push(readiness(addD(d,-i)));
   s+='<div class="card" style="margin-top:4px"><div class="between"><span class="label">Recovery</span><span class="small">out of 100</span></div>'+
     '<div class="row" style="margin:14px 0 6px;gap:16px"><span class="dot" style="font-size:64px">'+(rd??'--')+'</span><span class="small" style="max-width:20ch">'+
-    (rd==null?'Check in and paste last night from Health to see it.':recoveryNote(d,rd))+'</span></div>'+
+    (rd==null?'Check in and add last night (heart button, top right) to see it.':recoveryNote(d,rd))+'</span></div>'+
     '<div class="between small" style="margin:10px 0 6px"><span>Last 14 days</span></div>'+bars(rows,{h:60})+'</div>';
   // quick stats
   const sl=hh&&hh.sleepMin, pr=foodTotals(d).p, lc=loadState('c',d), lm=loadState('m',d);
@@ -332,7 +332,7 @@ function vRecover(d){
     const tot=st.reduce((a,x)=>a+x[1],0)||1;
     s+='<div class="between" style="margin:10px 0 0;align-items:flex-end"><div><span class="big">'+hm(h.sleepMin)+'</span><div class="small" style="margin-top:6px">asleep'+(h.bed?', '+h.bed+' to '+(h.wakeT||''):'')+'</div></div>'+(readiness(d)!=null?'<div style="text-align:right"><span class="dot" style="font-size:44px">'+readiness(d)+'</span><div class="small">recovery</div></div>':'')+'</div>';
     if(st.length) s+='<div class="seg">'+st.map((x,i)=>'<span style="flex:'+x[1]+';background:'+['#f2f2f2','#a9a9ae','#5a5a60','#2e2e32'][i]+'"></span>').join('')+'</div><div class="row small" style="justify-content:space-between">'+st.map(x=>'<span>'+hm(x[1])+'<br>'+x[0]+'</span>').join('')+'</div>';
-  } else s+='<p class="lede">Paste last night from Health with the heart button at the top, or log it by hand.</p><button class="pill" data-act="sleepSheet">Log sleep by hand</button>';
+  } else s+='<p class="lede">Add it in ten seconds from your Zepp numbers.</p><button class="pill" data-act="mdOpen">Add last night</button>';
   // tonight
   const [wh,wm]=S.profile.wake.split(':').map(Number); const bedMin=(wh*60+wm-need-15+1440)%1440;
   s+='<div class="card" style="margin-top:22px"><div class="label">Tonight</div><div class="row" style="margin:10px 0 4px;gap:8px;align-items:baseline"><span class="big" style="font-size:48px">'+hm(bedMin)+'</span><span class="small">lights out</span></div><div class="small">'+hm(need)+' of sleep plus 15 minutes to fall asleep, up at '+S.profile.wake+'.</div></div>';
@@ -446,7 +446,7 @@ function addFood(it){const d=today();(S.food[d]=S.food[d]||[]).push(it)}
 function updMax(sets){sets.forEach(x=>{const L=S.lifts[x.lift];if(!L)return;const e=est1rm(x.lift,x.w,x.reps,x.rpe);if(e>L.e1rm)L.e1rm=r1(e)})}
 
 /* ============ Health paste ============ */
-$('#btnHealth').onclick=healthSheet;
+$('#btnHealth').onclick=()=>{MD=null;morningData()};
 function healthSheet(){
   openSheet('<div class="label">Apple Health</div><h1 style="font-size:26px;margin:6px 0">Paste last night.</h1><p class="small">Run your Base shortcut, then paste here. It brings sleep, HRV, resting heart rate, weight and workouts from your Amazfit.</p><textarea id="hj" rows="6" placeholder="Paste the shortcut result here"></textarea><div class="f2" style="margin-top:12px"><button class="pill full" data-act="hPaste">Paste</button><button class="pill w" data-act="hSave" style="height:46px">Import</button></div><button class="small" data-act="hGuide" style="margin-top:16px;text-decoration:underline">How to set up the shortcut</button>');
 }
@@ -489,6 +489,21 @@ function maybeMorning(){
   try{if(sessionStorage.getItem('asked'+d))return;sessionStorage.setItem('asked'+d,1)}catch(e){}
   openSheet('<div class="label">'+niceD(d)+'</div><h1 style="margin:8px 0 18px">Good morning. How do you feel?</h1><div class="scale10">'+[1,2,3,4,5,6,7,8,9,10].map(n=>'<button data-act="mFeel" data-arg="'+n+'">'+n+'</button>').join('')+'</div><div class="between small" style="margin:8px 6px 0"><span>wrecked</span><span>flying</span></div>');
 }
-ACT.mFeel=n=>{S.checkins[today()]=+n;save();render();healthSheet()};
+ACT.mFeel=n=>{S.checkins[today()]=+n;save();render();morningData()};
+let MD=null;
+function lastVal(k,def){const ds=Object.keys(S.health).sort().reverse();for(const d of ds){const v=S.health[d][k];if(v!=null&&v!=='')return v}return def}
+function morningData(){
+  if(!MD){const h=S.health[today()]||{};const bm=(h.bed||lastVal('bed','22:45')).split(':').map(Number);
+    MD={sleep:h.sleepMin||lastVal('sleepMin',450),bed:bm[0]*60+bm[1],hrv:h.hrv||lastVal('hrv',80),rhr:h.rhr||lastVal('rhr',50)}}
+  const row=(k,label,val,step)=>'<div class="between" style="padding:10px 0;border-top:1px solid var(--line)"><span style="font-size:15px;font-weight:400">'+label+'</span><div class="row" style="gap:10px"><button class="pill sm" style="width:44px;padding:0" data-act="mdAdj" data-arg="'+k+'|-'+step+'" aria-label="Less">−</button><span class="num" style="min-width:76px;text-align:center;font-size:24px">'+val+'</span><button class="pill sm" style="width:44px;padding:0" data-act="mdAdj" data-arg="'+k+'|'+step+'" aria-label="More">+</button></div></div>';
+  openSheet('<div class="label">From your Zepp app</div><h1 style="font-size:26px;margin:6px 0 4px">Last night</h1><p class="small" style="margin:0 0 10px">Starts from yesterday\u2019s numbers. Nudge what changed.</p>'+
+    row('sleep','Sleep',hm(MD.sleep),10)+row('bed','Lights out',hm(((MD.bed%1440)+1440)%1440),5)+row('hrv','HRV (ms)',MD.hrv,1)+row('rhr','Resting HR',MD.rhr,1)+
+    '<button class="pill w" data-act="mdSave" style="margin-top:16px">Save</button><div class="f2" style="margin-top:8px"><button class="pill full sm" data-act="mdSkip">Skip today</button><button class="pill full sm" data-act="mdPaste">Paste from Health</button></div>');
+}
+ACT.mdAdj=a=>{const[k,v]=a.split('|');MD[k]=Math.max(0,MD[k]+ +v);morningData()};
+ACT.mdSave=()=>{const d=today(),bed=((MD.bed%1440)+1440)%1440,wake=(bed+MD.sleep+15)%1440;S.health[d]=Object.assign(S.health[d]||{},{sleepMin:MD.sleep,bed:hm(bed).padStart(5,'0'),wakeT:hm(wake).padStart(5,'0'),hrv:MD.hrv,rhr:MD.rhr});MD=null;save();closeSheet();render();toast('Saved. Recovery '+(readiness(d)??'--'))};
+ACT.mdOpen=()=>{MD=null;morningData()};
+ACT.mdSkip=()=>{MD=null;closeSheet()};
+ACT.mdPaste=()=>{MD=null;healthSheet()};
 
 
