@@ -77,3 +77,22 @@ Object.assign(ACT,{
   matchSave:()=>{const r=$('#sheetBody');S.matchLog=S.matchLog||[];S.matchLog.push({id:uid(),date:val(r,'md'),min:+val(r,'mm')||0,opp:val(r,'mo'),rate:+val(r,'mr')||null,worked:[0,1,2].map(i=>val(r,'mw'+i)).filter(Boolean),fix:[0,1,2].map(i=>val(r,'mf'+i)).filter(Boolean),fixed:[],coach:val(r,'mc')});save();closeSheet();render();toast('Match saved')},
   fixDone:a=>{const[id,i]=a.split('|');const m=S.matchLog.find(x=>x.id===id);m.fixed=m.fixed||[];m.fixed[+i]=true;save();render();toast('Fixed. Nice.')},
 });
+
+/* ============ today's routines ============ */
+function routinesToday(d){
+  const ws=weekStart(d),left=diffD(d,addD(ws,6))+1,P=dayPlan(d),md=P.md,lm=lastMatch(d),since=lm?diffD(lm.date,d):99,rt=S.routines[d]||{};
+  const film=since>=1&&since<=2?'Review your last match: tag 5 clips (passes, box kicks, defence) and write one fix.':md>=1&&md<=3?'Next opponent: their 9, kick exits, defensive line speed. 20 min.':'Study a top international 9 for 20 min. Note 3 habits to copy.';
+  const R=[
+    {k:'prehab',n:'Prehab',s:(footOn()?'15 min, light. Foot isometrics 5 \u00d7 45 s, band eversion, calf raises, hips. No Nordics.':'15 min, light. Hips, groin, hamstrings, shoulders. No Nordics.'),skip:md===0},
+    {k:'mental',n:'Mental',s:md===0?'Match routine: 5 min box breathing, picture your first 3 involvements.':md===1?'10 min: visualise kick-off, first scrum, first box kick. Then breathing.':'10 min: box breathing, then replay one good and one bad moment from training.'},
+    {k:'film',n:'Film study',s:film,skip:md===0},
+    {k:'skills',n:'Skills',s:md===1?'Light: 20 passes each side, 5 box kicks. Sharp, not tired.':'Box kick 20 reps (hang time), passing 50 each side off the floor.',skip:md===0},
+  ];
+  return R.filter(r=>!r.skip).map(r=>{const t=S.targets[r.k]||0,c=weekCount(r.k,ws),doneToday=!!rt[r.k],need=Math.max(0,t-c+(doneToday?1:0));
+    const due=doneToday||need>0&&(need>=left||need/left>=.34||(r.k==='film'&&(since<=2||md<=3))||r.k==='mental');return Object.assign(r,{t,c,doneToday,due})}).filter(r=>r.due);
+}
+function routinesTodayHtml(d){
+  const R=routinesToday(d); if(!R.length) return '';
+  return '<div class="sect label">Also today</div>'+R.map(r=>'<div class="item" style="align-items:flex-start;opacity:'+(r.doneToday?.55:1)+'"><div style="min-width:0;flex:1"><div class="t">'+r.n+' <span class="small">'+r.c+' / '+r.t+' this week</span></div><div class="s" style="margin-top:2px">'+esc(r.s)+'</div></div><button class="chip '+(r.doneToday?'on':'')+'" style="flex:none" data-act="rtToggle" data-arg="'+r.k+'">'+(r.doneToday?'Done \u2713':'Done')+'</button></div>').join('');
+}
+ACT.rtToggle=k=>{const d=today();S.routines[d]=S.routines[d]||{};if(S.routines[d][k]){delete S.routines[d][k];toast('Undone')}else{S.routines[d][k]=1;toast('Nice. Logged.')}save();render()};

@@ -2,9 +2,23 @@
 const ZN=['Z1','Z2','Z3','Z4','Z5'], ZNAME=['Easy','Aerobic','Tempo','Threshold','Max'];
 function zoneBounds(){const m=S.profile.maxHR;return [.5,.6,.7,.8,.9].map(p=>Math.round(m*p))}
 function zoneOf(hr){const b=zoneBounds();let z=-1;b.forEach((v,i)=>{if(hr>=v)z=i});return z}
+const ZBASE0={easy:[150,180],z3:[60,80],z4:[25,35],z5:[8,12],above85:35}, ZBASE={easy:[120,180],z3:[60,90],z4:[40,60],z5:[15,25],above85:35}, ZSTART='2027-01-04';
+function weekHit(ws,T){const z=zones7(addD(ws,6)).z;return z[3]>=T.z4[0]&&z[4]>=T.z5[0]}
+const zpMemo={};
+function zoneProgress(ws){
+  if(ws<=ZSTART) return {f:1,deload:false,n:0};
+  if(zpMemo[ws]) return zpMemo[ws];
+  const n=Math.round(diffD(ZSTART,ws)/7), prev=addD(ws,-7), P=zoneProgress(prev);
+  let f=P.baseF||1; const Tp=zoneTargets(prev);
+  if(!P.deload&&weekHit(prev,Tp)) f=Math.min(1.4,f+.07);
+  const deload=n%4===3;
+  return zpMemo[ws]={f:deload?f*.7:f,baseF:f,deload,n};
+}
 function zoneTargets(ws){
   if(S.zoneT) return S.zoneT;
-  return ws<'2027-01-05'?{easy:[150,180],z3:[60,80],z4:[25,35],z5:[8,12],above85:35}:{easy:[120,180],z3:[60,90],z4:[40,60],z5:[15,25],above85:35};
+  if(ws<ZSTART) return ZBASE0;
+  const P=zoneProgress(ws),sc=a=>a.map(v=>Math.round(v*P.f));
+  return {easy:ZBASE.easy,z3:sc(ZBASE.z3),z4:sc(ZBASE.z4),z5:sc(ZBASE.z5),above85:Math.round(35*Math.min(P.f,1.2)),f:P.f,deload:P.deload};
 }
 function sessZones(s){
   if(s.z&&s.z.some(v=>v>0)) return {z:s.z.map(v=>+v||0),est:false};
@@ -43,7 +57,8 @@ function zonePlan(d){
     else if(rd!=null&&rd<55) why='Recovery is low. No top-up today.';
     else if(gap.z5>0&&gap.z4<=gap.z5*3) top={t:'Top-up: Z5 repeats',s:'Bike, 2 sets of 6 \u00d7 30 s hard / 20 s easy, 4 min between sets. Keep going until HR passes '+zoneBounds()[4]+'. About '+r0(gap.z5)+' min short of Z5.'};
     else top={t:'Top-up: 4 \u00d7 4 min at threshold',s:'Bike at '+zoneBounds()[3]+'\u2013'+(zoneBounds()[4]-1)+' bpm, 3 min easy between. About '+r0(gap.z4)+' min short of Z4.'};
-  } else if(gap.easy>30) top={t:'Easy spin',s:r0(gap.easy)+' min short of easy aerobic time. Z2 ride, nose breathing.',easy:true};
+  } else if((()=>{const L=loadState('c',d);return L.v!=null&&L.r<1&&!matchWeek&&!hardToday&&(rd==null||rd>=55)})()) top={t:'Aerobic ride 45 min',s:'Z2\u2013Z3 ('+zoneBounds()[1]+'\u2013'+(zoneBounds()[3]-1)+' bpm). Cardio load is under your fitness, so this keeps it climbing.'};
+  else if(gap.easy>30) top={t:'Easy spin',s:r0(gap.easy)+' min short of easy aerobic time. Z2 ride, nose breathing.',easy:true};
   if(!top&&!why) why='On track. No extra conditioning needed.';
   return {ws,T,W,z,proj,gap,top,why,matchWeek,hard};
 }
@@ -72,7 +87,7 @@ function betterCard(d){
   const up=[c0-c1,m0-m1].filter(x=>!isNaN(x));const good=up.length&&up.every(x=>x>=0);
   return '<div class="card"><div class="label">Getting better?</div><div style="font-size:20px;margin:8px 0 12px">'+(!up.length?'Not enough weeks yet.':good?'Yes. Fitness is up on last week.':up.some(x=>x>=0)?'Partly. One load is up, one is down.':'Not this week. Fitness dipped.')+'</div>'+
    '<div class="grid2"><div><div class="small">Cardio fitness</div><div class="num" style="font-size:22px">'+(c0!=null?r0(c0):'–')+' <span class="small">'+f(c0,c1)+' vs last week</span></div></div><div><div class="small">Muscle fitness</div><div class="num" style="font-size:22px">'+(m0!=null?r0(m0):'–')+' <span class="small">'+f(m0,m1)+'</span></div></div></div>'+
-   '<div class="small" style="margin-top:10px">Hard minutes last week '+r0(w0[3]+w0[4])+' (week before '+r0(w1[3]+w1[4])+')'+(lift.length?' · '+lift.map(l=>l.n+' '+(l.dlt>=0?'+':'')+l.dlt+' kg in 4 weeks').join(' · '):'')+'</div></div>';
+   '<div class="small" style="margin-top:10px">Minutes above 85%, last 7 days '+r0(w0[3]+w0[4])+' (7 days before '+r0(w1[3]+w1[4])+')'+(lift.length?' · '+lift.map(l=>l.n+' '+(l.dlt>=0?'+':'')+l.dlt+' kg in 4 weeks').join(' · '):'')+'</div></div>';
 }
 
 
@@ -81,3 +96,10 @@ Object.assign(ACT,{
   zSave:()=>{const r=$('#sheetBody');const pm=t=>{t=t.trim().toLowerCase();if(!t)return 0;const h=t.match(/(\d+)\s*h/),m=t.match(/(\d+)\s*m?$/);if(h)return +h[1]*60+(t.replace(/.*h/,'').match(/\d+/)?+t.replace(/.*h/,'').match(/\d+/)[0]:0);return m?+m[1]:0};
     const z=[1,2,3,4,5].map(i=>pm(val(r,'zi'+i)));S.zoneImport=(S.zoneImport||[]).filter(x=>x.date!==today());S.zoneImport.push({date:today(),z});save();closeSheet();render();toast('Zones updated')},
 });
+
+function climbCard(d){
+  const L=loadState('c',d); if(L.f==null) return '';
+  const lo=r0(L.f),hi=r0(L.f*1.2),gain=r1(L.f*.12/6),T=zoneTargets(weekStart(d));
+  const st=L.v==null?'':L.r<1?'Under your fitness: you hold or lose fitness.':L.r<=1.3?'In the climbing zone.':'Above 1.3 \u00d7 fitness: too much, injury risk goes up.';
+  return '<div class="card"><div class="label">Keep climbing</div><div style="font-size:18px;margin:8px 0 6px">Keep cardio load between '+lo+' and '+hi+'.</div><div class="small">'+st+' Holding about '+r0(L.f*1.12)+' lifts cardio fitness roughly '+gain+' a week. Hit your zone targets and the targets step up 7% the next week. Every 4th week is lighter (70%) so the gains stick.'+(T.deload?' <b>This is a lighter week.</b>':'')+'</div></div>';
+}
