@@ -1,5 +1,5 @@
 /* ============ storage ============ */
-const KEY='base1', SEEDV=5;
+const KEY='base1', SEEDV=6;
 const $=s=>document.querySelector(s);
 let S=load();
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||null}catch(e){return null}}
@@ -75,6 +75,7 @@ function handover(){
 const memo={};
 function L7(kind,d){
   const k=kind+d; if(k in memo) return memo[k];
+  if(d===today()&&!dayRaw(d).any&&d>=handover()) return memo[k]=L7(kind,addD(d,-1));
   let v=null; const H=handover();
   if(d<H){ const b=S.bevel[d]; v=b&&b[kind]!=null?b[kind]:null; }
   else{ let sum=0,n=0; for(let i=0;i<7;i++){const x=addD(d,-i); if(x<H){const b=S.bevel[x]; if(b&&b[kind]!=null){sum+=b[kind];n++} continue} const r=dayRaw(x); sum+=r[kind]; n++;}
@@ -83,12 +84,16 @@ function L7(kind,d){
   }
   return memo[k]=v;
 }
-function fitness(kind,d){const pr=S.bevelPrior,H=handover();let s=0,n=0;for(let i=0;i<42;i++){const x=addD(d,-i);let v=L7(kind,x);if(v==null&&pr&&x<H)v=pr[kind];if(v!=null){s+=v;n++}}return n?s/n:null}
+function fitnessRaw(kind,d){const pr=S.bevelPrior,H=handover();let s=0,n=0;for(let i=0;i<42;i++){const x=addD(d,-i);let v=L7(kind,x);if(v==null&&pr&&x<H)v=pr[kind];if(v!=null){s+=v;n++}}return n?s/n:null}
+function fitness(kind,d){const k='F'+kind+d;if(k in memo)return memo[k];const f=fitnessRaw(kind,d),pr=S.bevelPrior;let o=0;
+  if(pr&&f!=null&&d>=pr.date){const w=Math.max(0,1-diffD(pr.date,d)/42);if(w>0){const f0=fitnessRaw(kind,pr.date);if(f0!=null)o=(pr[kind]-f0)*w}}
+  return memo[k]=f==null?null:f+o}
+const BAND={c:[.8,1.3],m:[.7,1.5]};
 function loadState(kind,d){
   const v=L7(kind,d), f=fitness(kind,d);
   if(v==null||f==null) return {v,f,lo:null,hi:null,st:'No data',cls:'faint'};
-  const lo=f*.8, hi=f*1.3, r=v/f;
-  let st,cls; if(r<.8){st='Detraining';cls='warn'} else if(r<1){st='Maintaining';cls=''} else if(r<=1.3){st='Productive';cls='ok'} else {st='Overreaching';cls='bad'}
+  const B=BAND[kind]||BAND.c, lo=f*B[0], hi=f*B[1], r=v/f;
+  let st,cls; if(r<B[0]){st='Detraining';cls='warn'} else if(r<1){st='Maintaining';cls=''} else if(r<=B[1]){st='Productive';cls='ok'} else {st='Overreaching';cls='bad'}
   return {v,f,lo,hi,r,st,cls};
 }
 
@@ -176,7 +181,7 @@ const fmtW=w=>(Math.round(w*10)/10).toString();
 let tab='today';
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));render();scrollTo({top:0})});
 function render(){
-  for(const k in memo) delete memo[k];
+  for(const k in memo) delete memo[k]; if(typeof zpMemo!=='undefined') for(const k in zpMemo) delete zpMemo[k];
   const d=today(); $('#topDate').textContent=niceD(d);
   const m=$('#main'); m.innerHTML='<div class="page">'+({today:vToday,train:vTrain,load:vLoad,recover:vRecover,food:vFood}[tab])(d)+'</div>';
   bind(m);
@@ -196,6 +201,7 @@ function vToday(d){
     s+='<button class="item" '+(act?'data-act="'+act+'"':'')+'><div><div class="t">'+esc(x.t)+'</div><div class="s">'+esc(x.s)+'</div></div>'+
       (x.k==='gym'?'<span class="play"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"/></svg></span>':'<span class="go">›</span>')+'</button>';
   });
+  s+=routinesTodayHtml(d);
   // recovery card
   const hh=S.health[d]; const rows=[];for(let i=13;i>=0;i--)rows.push(readiness(addD(d,-i)));
   s+='<div class="card" style="margin-top:4px"><div class="between"><span class="label">Recovery</span><span class="small">out of 100</span></div>'+
@@ -310,7 +316,7 @@ function vLoad(d){
       '<div class="row" style="margin:12px 0 4px;gap:14px;align-items:flex-end"><span class="dot" style="font-size:56px">'+(st.v!=null?r0(st.v):'--')+'</span><span class="small" style="padding-bottom:6px">'+(st.lo!=null?'optimal '+r0(st.lo)+'–'+r0(st.hi)+'<br>fitness '+r0(st.f):'')+'</span></div>'+
       bandChart(k,d)+'<div class="small faint" style="margin-top:6px">'+how+(S.bevel[addD(d,-1)]||handover()>d?' · history from Bevel':'')+'</div></div>';
   });
-  s+=betterCard(d)+zonesCard(d);
+  s+=betterCard(d)+climbCard(d)+zonesCard(d);
   // GPS
   const g=S.gps.slice(-1)[0];
   if(g){
