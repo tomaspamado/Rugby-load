@@ -452,16 +452,18 @@ function healthSheet(){
 }
 ACT.hPaste=async()=>{try{$('#hj').value=await navigator.clipboard.readText()}catch(e){toast('Long-press the box and tap Paste');$('#hj').focus()}};
 ACT.hSave=()=>{try{const n=importHealth($('#hj').value);save();closeSheet();render();toast(n+' day'+(n===1?'':'s')+' imported')}catch(e){toast('Couldn\u2019t read that. Check the shortcut output.')}};
-ACT.hGuide=()=>openSheet('<h1 style="font-size:24px;margin-top:0">Base shortcut</h1><div class="small" style="color:var(--tx);line-height:1.6">Base reads plain text like this, one line per value:<pre style="background:var(--card2);padding:12px;border-radius:12px;white-space:pre-wrap;color:var(--dim)">date 2027-01-02\nbed 22:41\nwake 06:12\nsleep 431\ndeep 86\nrem 103\nlight 224\nawake 18\nhrv 85\nrhr 47\nweight 80.3\nworkout Cycling 62 142</pre>In Shortcuts, make a new shortcut with <b>Find Health Samples</b> for Sleep Analysis, Heart Rate Variability, Resting Heart Rate, Body Mass and Workouts from the last day, build the text above with <b>Text</b>, then <b>Copy to Clipboard</b> and <b>Open URL</b> Base. Ask Claude and it will walk you through it step by step.</div>');
+ACT.hGuide=()=>openSheet('<h1 style="font-size:24px;margin-top:0">Base shortcut</h1><div class="small" style="color:var(--tx);line-height:1.6">Base reads plain text, one value per line:<pre style="background:var(--card2);padding:12px;border-radius:12px;white-space:pre-wrap;color:var(--dim)">date 2027-01-02\nsleep 431\nbed 22:41\nwake 06:12\nhrv 85\nrhr 47\nweight 80.3</pre>Sleep can be minutes, hours or seconds. Any line can be missing. Ask Claude for the step-by-step.</div>');
 function importHealth(txt){
   txt=txt.trim(); let days=[];
   if(txt.startsWith('{')||txt.startsWith('[')){const j=JSON.parse(txt);days=Array.isArray(j)?j:[j]}
   else{let cur=null;txt.split(/\n+/).forEach(l=>{const [k,...v]=l.trim().split(/\s+/);if(!k)return;const key=k.toLowerCase();
-    if(key==='date'){cur={date:v[0],workouts:[]};days.push(cur);return} if(!cur){cur={date:today(),workouts:[]};days.push(cur)}
-    if(key==='workout')cur.workouts.push({type:v[0],min:+v[1],avgHR:+v[2]||null}); else cur[key]=isNaN(+v[0])?v[0]:+v[0]})}
+    if(key==='date'){const m=v.join(' ').match(/\d{4}-\d{2}-\d{2}/);cur={date:m?m[0]:today(),workouts:[]};days.push(cur);return} if(!cur){cur={date:today(),workouts:[]};days.push(cur)}
+    const raw=v.join(' ');if(key==='workout'){cur.workouts.push({type:v[0],min:+v[1],avgHR:+v[2]||null});return}
+    if(key==='bed'||key==='wake'){const m=raw.match(/(\d{1,2})[:h.](\d{2})/);if(m)cur[key]=pad(+m[1])+':'+m[2];return}
+    const num=parseFloat(raw.replace(',','.').replace(/[^\d.\-]/g,''));cur[key]=isNaN(num)?raw:num})}
   days.forEach(x=>{const d=x.date||today();const h=S.health[d]=Object.assign(S.health[d]||{},{});
     const sl=x.sleep&&typeof x.sleep==='object'?x.sleep:x;
-    if(+sl.sleep||+sl.asleep||+sl.minutes) h.sleepMin=+sl.sleep||+sl.asleep||+sl.minutes; if(sl.deep)h.deep=+sl.deep;if(sl.rem)h.rem=+sl.rem;if(sl.light)h.light=+sl.light;if(sl.awake!=null)h.awake=+sl.awake;
+    let sm=+sl.sleep||+sl.asleep||+sl.minutes; if(sm>1440) sm=sm/60; if(sm>0&&sm<20) sm=sm*60; if(sm) h.sleepMin=Math.round(sm); if(sl.deep)h.deep=+sl.deep;if(sl.rem)h.rem=+sl.rem;if(sl.light)h.light=+sl.light;if(sl.awake!=null)h.awake=+sl.awake;
     if(sl.bed)h.bed=String(sl.bed).slice(-5); if(sl.wake)h.wakeT=String(sl.wake).slice(-5);
     if(!h.sleepMin&&h.deep)h.sleepMin=(h.deep||0)+(h.rem||0)+(h.light||0);
     ['hrv','rhr','weight'].forEach(k=>{if(x[k])h[k]=+x[k]});
