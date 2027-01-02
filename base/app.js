@@ -1,5 +1,5 @@
 /* ============ storage ============ */
-const KEY='base1', SEEDV=4;
+const KEY='base1', SEEDV=5;
 const $=s=>document.querySelector(s);
 let S=load();
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||null}catch(e){return null}}
@@ -21,6 +21,7 @@ async function boot(){
       if(d.zepp) Object.entries(d.zepp).forEach(([dt,v])=>{const h=S.health[dt]=S.health[dt]||{};Object.entries(v).forEach(([k,x])=>{if(h[k]==null)h[k]=x});h.src=h.src||'zepp'});
       if(!S.profile.restHR||S.profile.restHR===50) S.profile.restHR=d.profile.restHR;
       S.tests=S.tests||{}; if(d.tests) Object.entries(d.tests).forEach(([k,v])=>{if(!S.tests[k])S.tests[k]=v}); S.matchLog=S.matchLog||[];
+      if(d.zoneImport&&!(S.zoneImport||[]).length) S.zoneImport=d.zoneImport; if(d.zoneRef) S.zoneRef=d.zoneRef;
       S.seedV=SEEDV; save();
     }catch(e){}
   }
